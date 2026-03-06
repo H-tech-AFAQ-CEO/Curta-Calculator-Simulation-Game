@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CURTA · real‑time mechanical game</title>
+  <!-- fonts & icons (lightweight) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,600;1,300;1,400&family=Bebas+Neue&family=DM+Mono:wght@300;400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/remixicon@4.2.0/fonts/remixicon.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    :root {
+      --ink: #0a0804;
+      --brass: #c9963a;
+      --brass-light: #e8b95a;
+      --cream: #f5f0e8;
+      --cream-dark: #e8e0d0;
+      --steel-mid: #3d3d50;
+    }
+    body {
+      background: var(--ink);
+      color: var(--cream);
+      font-family: 'DM Mono', monospace;
+      overflow-x: hidden;
+      cursor: none;
+    }
+    /* custom cursor */
+    #cursor-dot {
+      position: fixed; top:0; left:0; width:8px; height:8px; background:var(--brass);
+      border-radius:50%; transform:translate(-50%,-50%); pointer-events:none; z-index:9999;
+    }
+    #cursor-ring {
+      position: fixed; width:36px; height:36px; border:1.5px solid rgba(201,150,58,0.5);
+      border-radius:50%; transform:translate(-50%,-50%); transition:0.1s; pointer-events:none; z-index:9998;
+    }
+    body.hovering #cursor-ring { width:56px; height:56px; border-color:var(--brass); }
+    /* noise overlay */
+    body::after {
+      content:''; position:fixed; inset:0; background:url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzMDAiIGhlaWdodD0iMzAwIj48ZmlsdGVyIGlkPSJmIj48ZmVUdXJidWxlbmNlIHR5cGU9ImZyYWN0YWxOb2lzZSIgYmFzZUZyZXF1ZW5jeT0iLjc1IiBudW1PY3RhdmVzPSIxIiAvPjwvZmlsdGVyPjxyZWN0IHdpZHRoPSIxMDAlIiBoZWlnaHQ9IjEwMCUiIGZpbHRlcj0idXJsKCNmKSIgb3BhY2l0eT0iMC4wNCIgLz48L3N2Zz4=');
+      opacity:0.25; pointer-events:none; z-index:1;
+    }
+    /* navigation */
+    nav {
+      position:fixed; top:0; left:0; right:0; z-index:100; display:flex; align-items:center;
+      justify-content:space-between; padding:1rem 2.5rem; backdrop-filter:blur(12px);
+      background:rgba(10,8,4,0.7); border-bottom:1px solid rgba(201,150,58,0.15);
+    }
+    .nav-logo { font-family:'Bebas Neue',sans-serif; font-size:1.8rem; color:var(--brass); letter-spacing:0.1em; }
+    .nav-links { display:flex; gap:2rem; align-items:center; }
+    .nav-links a { color:rgba(245,240,232,0.6); text-decoration:none; font-size:0.7rem; letter-spacing:0.16em; transition:0.2s; }
+    .nav-links a:hover { color:var(--brass); }
+    .nav-cta { border:1px solid var(--brass); color:var(--brass)!important; padding:0.4rem 1.2rem; }
+
+    /* sections */
+    section { padding:6rem 2.5rem; position:relative; z-index:2; }
+    .section-eyebrow { display:flex; align-items:center; gap:0.8rem; font-size:0.6rem; letter-spacing:0.2em; color:var(--brass); margin-bottom:1rem; }
+    .section-eyebrow::after { content:''; flex:1; height:1px; background:rgba(201,150,58,0.25); }
+    .section-title { font-family:'Bebas Neue',sans-serif; font-size:clamp(2.5rem,5vw,4.5rem); line-height:0.9; margin-bottom:1rem; }
+
+    /* hero grid */
+    #hero { min-height:100vh; display:grid; grid-template-columns:1fr 1fr; align-items:center; padding-top:7rem; }
+    .hero-badge { border:1px solid rgba(201,150,58,0.3); display:inline-block; padding:0.3rem 1rem; font-size:0.65rem; margin-bottom:2rem; }
+    .hero-title { font-family:'Bebas Neue',sans-serif; font-size:clamp(3.5rem,7vw,6rem); line-height:0.85; }
+    .hero-title .accent { color:var(--brass); display:block; }
+    .hero-subtitle { font-family:'Cormorant Garamond',serif; font-size:1.1rem; font-style:italic; color:rgba(245,240,232,0.6); max-width:500px; margin:1.5rem 0 2rem; }
+    .hero-buttons { display:flex; gap:1rem; }
+    .btn-primary, .btn-ghost { font-size:0.7rem; padding:0.8rem 1.8rem; letter-spacing:0.12em; text-decoration:none; text-transform:uppercase; transition:0.15s; display:inline-flex; align-items:center; gap:0.5rem; }
+    .btn-primary { background:var(--brass); color:var(--ink); }
+    .btn-primary:hover { background:var(--brass-light); transform:translateY(-2px); }
+    .btn-ghost { border:1px solid rgba(245,240,232,0.2); color:var(--cream); }
+    .btn-ghost:hover { border-color:var(--brass); color:var(--brass); }
+
+    #hero-canvas-wrap { position:relative; display:flex; justify-content:center; align-items:center; }
+    #curta-canvas { width:100%; max-width:500px; height:500px; border-radius:50%; background:radial-gradient(circle at 30% 30%, rgba(201,150,58,0.15) 0%, transparent 70%); }
+
+    /* ticker */
+    .ticker-wrap { border-top:1px solid rgba(201,150,58,0.15); border-bottom:1px solid rgba(201,150,58,0.15); overflow:hidden; background:rgba(201,150,58,0.02); padding:0.5rem 0; }
+    .ticker-track { display:inline-flex; white-space:nowrap; animation:tick 32s linear infinite; }
+    .ticker-item { font-size:0.65rem; padding:0 2rem; color:rgba(201,150,58,0.6); }
+    @keyframes tick { 0%{transform:translateX(0);} 100%{transform:translateX(-50%);} }
+
+    /* gameplay row */
+    .gameplay-row { display:grid; grid-template-columns:1fr 1fr; gap:2rem; margin:3rem 0; }
+    .game-crank-panel { background:rgba(42,42,53,0.4); border:1px solid rgba(201,150,58,0.15); padding:2rem; }
+    .crank-meter { height:8px; background:var(--ink); border:1px solid rgba(201,150,58,0.3); margin:1.5rem 0; border-radius:0; }
+    .meter-fill { height:100%; width:0%; background:var(--brass); transition:width 0.05s; }
+    .target-display { font-size:2.5rem; font-family:'Bebas Neue',sans-serif; color:var(--brass); }
+    .timer-badge { font-size:1.2rem; letter-spacing:0.2em; }
+
+    /* challenge cards */
+    .challenge-grid { display:flex; gap:1.2rem; flex-wrap:wrap; margin:2rem 0; }
+    .challenge-card { background:rgba(255,255,255,0.02); border:1px solid rgba(201,150,58,0.2); padding:1.2rem; width:160px; cursor:pointer; transition:0.2s; }
+    .challenge-card.active { border-color:var(--brass); background:rgba(201,150,58,0.08); }
+    .challenge-card .icon { font-size:1.8rem; color:var(--brass); }
+    .badge { font-size:0.55rem; background:rgba(201,150,58,0.2); padding:0.2rem 0.6rem; display:inline-block; margin-top:0.5rem; }
+
+    /* history gallery */
+    .unlock-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:0.8rem; margin:3rem 0; }
+    .unlock-item { aspect-ratio:1/1; background:#1e1e28; border:1px solid rgba(201,150,58,0.1); display:flex; flex-direction:column; justify-content:flex-end; padding:1rem; position:relative; overflow:hidden; }
+    .unlock-item.locked::after { content:'\EA4E'; font-family:'remixicon'; position:absolute; inset:0; background:rgba(10,8,4,0.7); display:flex; align-items:center; justify-content:center; font-size:2rem; color:var(--brass); }
+    .unlock-cat { font-size:0.5rem; text-transform:uppercase; color:var(--brass); }
+    .unlock-title { font-size:0.7rem; font-weight:600; }
+
+    /* result log */
+    .log-panel { max-height:120px; overflow-y:auto; border-top:1px solid rgba(201,150,58,0.15); margin-top:1.2rem; padding-top:0.8rem; font-size:0.65rem; }
+    .log-entry { display:flex; justify-content:space-between; color:rgba(245,240,232,0.4); }
+
+    /* footer */
+    footer { padding:1.5rem 2.5rem; display:flex; justify-content:space-between; border-top:1px solid rgba(201,150,58,0.1); font-size:0.6rem; color:rgba(245,240,232,0.3); }
+
+    @media (max-width:800px) { #hero { grid-template-columns:1fr; } .gameplay-row { grid-template-columns:1fr; } .unlock-grid { grid-template-columns:1fr 1fr; } }
+  </style>
+</head>
+<body>
+  <div id="cursor-dot"></div><div id="cursor-ring"></div>
+  <nav>
+    <a href="#" class="nav-logo">CURTA⚙️GAME</a>
+    <div class="nav-links">
+      <a href="#">crank</a>
+      <a href="#">challenge</a>
+      <a href="#">archive</a>
+      <a href="#" class="nav-cta"><i class="ri-flashlight-line"></i> realtime</a>
+    </div>
+  </nav>
+
+  <!-- HERO with 3D crank -->
+  <section id="hero">
+    <div class="hero-content">
+      <div class="hero-badge"><i class="ri-timer-line"></i> real‑time · mechanical game</div>
+      <h1 class="hero-title">CRANK · CALCULATE<br><span class="accent">UNLOCK HISTORY</span></h1>
+      <p class="hero-subtitle">Authentic stepped‑drum simulator: every turn, every carry. Solve speed challenges to earn Curt Herzstark’s story – from Buchenwald to Liechtenstein.</p>
+      <div class="hero-buttons">
+        <a href="#gameplay-now" class="btn-primary"><i class="ri-play-line"></i> start game</a>
+        <a href="#archive" class="btn-ghost"><i class="ri-archive-line"></i> vignettes</a>
+      </div>
+    </div>
+    <div id="hero-canvas-wrap">
+      <canvas id="curta-canvas"></canvas>
+    </div>
+  </section>
+
+  <!-- TICKER (game events) -->
+  <div class="ticker-wrap">
+    <div class="ticker-track" id="ticker">
+      <span class="ticker-item"><i class="ri-history-line"></i> Curt Herzstark · Buchenwald 1943</span>
+      <span class="ticker-item"><i class="ri-trophy-line"></i> 11‑digit precision · 6 result digits</span>
+      <span class="ticker-item"><i class="ri-speed-line"></i> speedrun leader active · 842 pts</span>
+      <span class="ticker-item"><i class="ri-lock-unlock-line"></i> rally photo unlocked at level 4</span>
+      <span class="ticker-item"><i class="ri-history-line"></i> Curt Herzstark · Buchenwald 1943</span>
+      <span class="ticker-item"><i class="ri-trophy-line"></i> 11‑digit precision · 6 result digits</span>
+    </div>
+  </div>
+
+  <!-- GAMEPLAY SECTION — realtime crank game -->
+  <section id="gameplay-now">
+    <div class="section-eyebrow"><i class="ri-gamepad-line"></i> live · realtime</div>
+    <h2 class="section-title">CRANK CHALLENGE</h2>
+    <div class="gameplay-row">
+      <!-- left: crank interaction + target -->
+      <div class="game-crank-panel">
+        <div style="display:flex; justify-content:space-between;">
+          <span class="timer-badge" id="gameTimer">00:00</span>
+          <span><i class="ri-star-line"></i> <span id="scoreDisplay">0</span></span>
+        </div>
+        <div style="margin:1.2rem 0;">
+          <div style="font-size:0.7rem; letter-spacing:0.2em;">TARGET NUMBER</div>
+          <div class="target-display" id="targetNumber">42</div>
+        </div>
+        <div style="background:var(--ink); padding:1rem; border:1px solid rgba(201,150,58,0.3); margin:1rem 0;">
+          <div style="display:flex; justify-content:space-between; margin-bottom:0.5rem;">
+            <span>Crank position</span>
+            <span id="currentValueDisplay">0</span>
+          </div>
+          <div class="crank-meter">
+            <div class="meter-fill" id="crankMeterFill" style="width:0%;"></div>
+          </div>
+          <div style="display:flex; gap:0.3rem; margin-top:1.2rem;">
+            <button class="btn-primary" id="crankLeftBtn" style="padding:0.4rem 1rem;"><i class="ri-subtract-line"></i> decrement</button>
+            <button class="btn-primary" id="crankRightBtn" style="padding:0.4rem 1rem;"><i class="ri-add-line"></i> increment</button>
+            <button class="btn-ghost" id="resetCrankBtn" style="padding:0.4rem 1rem;">reset</button>
+          </div>
+        </div>
+        <div style="display:flex; gap:1rem; justify-content:space-between;">
+          <span><i class="ri-check-line"></i> attempts: <span id="attemptCount">0</span></span>
+          <span id="feedbackMessage" style="color:var(--brass);"></span>
+        </div>
+        <!-- calculation tape (log) -->
+        <div class="log-panel" id="gameLog">
+          <div class="log-entry"><span>turn #1</span><span>+5 → 5</span></div>
+          <div class="log-entry"><span>turn #2</span><span>+2 → 7</span></div>
+        </div>
+      </div>
+      <!-- right: challenge cards & unlocks -->
+      <div>
+        <h3 style="font-family:'Bebas Neue'; font-size:1.4rem;">select challenge</h3>
+        <div class="challenge-grid">
+          <div class="challenge-card active" data-target="42" data-name="beginner">
+            <div class="icon"><i class="ri-calculator-line"></i></div>
+            <div>beginner · 42</div>
+            <span class="badge">+herzstark audio</span>
+          </div>
+          <div class="challenge-card" data-target="117" data-name="rally">
+            <div class="icon"><i class="ri-car-line"></i></div>
+            <div>rally · 117</div>
+            <span class="badge">photo unlock</span>
+          </div>
+          <div class="challenge-card" data-target="605" data-name="parts">
+            <div class="icon"><i class="ri-settings-3-line"></i></div>
+            <div>605 parts</div>
+            <span class="badge">vignette</span>
+          </div>
+        </div>
+        <!-- archival rewards (unlock vignettes) -->
+        <div style="margin-top:2rem;">
+          <div style="font-size:0.7rem; margin-bottom:1rem;"><i class="ri-lock-line"></i> ARCHIVAL REWARDS (earn by playing)</div>
+          <div class="unlock-grid">
+            <div class="unlock-item locked">
+              <span class="unlock-cat">vignette</span>
+              <span class="unlock-title">Herzstark 1902</span>
+            </div>
+            <div class="unlock-item locked">
+              <span class="unlock-cat">photo</span>
+              <span class="unlock-title">Buchenwald sketch</span>
+            </div>
+            <div class="unlock-item locked">
+              <span class="unlock-cat">audio</span>
+              <span class="unlock-title">Contina factory</span>
+            </div>
+            <div class="unlock-item">
+              <span class="unlock-cat" style="color:var(--brass);">unlocked</span>
+              <span class="unlock-title">basic manual</span>
+            </div>
+          </div>
+          <p style="font-size:0.6rem; color:rgba(245,240,232,0.4); margin-top:0.5rem;"><i class="ri-information-line"></i> complete challenges to unlock stories & photos</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- HISTORY SNIPPET (dynamic vignette) -->
+  <section id="archive" style="background:rgba(201,150,58,0.02); border-top:1px solid rgba(201,150,58,0.1);">
+    <div class="section-eyebrow"><i class="ri-book-open-line"></i> newly unlocked</div>
+    <div style="display:grid; grid-template-columns:2fr 1fr; gap:2rem;">
+      <div>
+        <span style="font-size:0.7rem; color:var(--brass);">curt herzstark · 1943</span>
+        <h3 style="font-family:'Cormorant Garamond',serif; font-size:1.8rem; font-weight:300;">“I drew it in my mind, every gear”</h3>
+        <p style="color:rgba(245,240,232,0.5); max-width:400px;">While imprisoned at Buchenwald, Herzstark refined the Curta design. SS officers allowed him to work because they wanted to gift it to the Führer. This contradictory act preserved the machine.</p>
+        <div style="margin-top:1rem; display:flex; gap:1rem;">
+          <span><i class="ri-lock-line"></i> next: rally era (3 wins)</span>
+          <span><i class="ri-lock-line"></i> factory 1948 (5 wins)</span>
+        </div>
+      </div>
+      <div style="background:rgba(255,255,255,0.02); padding:1.5rem; border:1px solid rgba(201,150,58,0.15);">
+        <i class="ri-quote-line" style="color:var(--brass); font-size:2rem;"></i>
+        <p style="font-style:italic;">"I had to survive. The Curta was my ticket." – Curt Herzstark</p>
+        <div class="badge" style="margin-top:0.8rem;">+ new vignette: “design in captivity”</div>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <span>CURTA real‑time game · mechanical calculator simulation</span>
+    <span>inspired by Curt Herzstark 1902–1988</span>
+  </footer>
+
+  <script>
+    (function() {
+      // ------ custom cursor ------
+      const dot = document.getElementById('cursor-dot');
+      const ring = document.getElementById('cursor-ring');
+      let mx = 0, my = 0, rx = 0, ry = 0;
+      document.addEventListener('mousemove', e => { mx = e.clientX; my = e.clientY; });
+      function cursorLoop() {
+        rx += (mx - rx) * 0.14;
+        ry += (my - ry) * 0.14;
+        dot.style.transform = `translate(${mx}px, ${my}px) translate(-50%, -50%)`;
+        ring.style.transform = `translate(${rx}px, ${ry}px) translate(-50%, -50%)`;
+        requestAnimationFrame(cursorLoop);
+      }
+      cursorLoop();
+      document.querySelectorAll('a, button, .challenge-card, .unlock-item').forEach(el => {
+        el.addEventListener('mouseenter', () => document.body.classList.add('hovering'));
+        el.addEventListener('mouseleave', () => document.body.classList.remove('hovering'));
+      });
+
+      // ------ THREE.JS curta (simplified but faithful) ------
+      const canvas = document.getElementById('curta-canvas');
+      const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
+      renderer.setSize(canvas.clientWidth, canvas.clientHeight);
+      renderer.setPixelRatio(window.devicePixelRatio);
+      renderer.shadowMap.enabled = true;
+
+      const scene = new THREE.Scene();
+      const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
+      camera.position.set(2, 1.5, 4.5); camera.lookAt(0, 0, 0);
+
+      // lights
+      const ambient = new THREE.AmbientLight(0x404060);
+      scene.add(ambient);
+      const key = new THREE.DirectionalLight(0xffeedd, 2.2);
+      key.position.set(3, 4, 3); key.castShadow = true; scene.add(key);
+      const fill = new THREE.DirectionalLight(0x5577aa, 0.7);
+      fill.position.set(-4, 2, 2); scene.add(fill);
+      const back = new THREE.PointLight(0xc9963a, 0.8, 6);
+      back.position.set(0, 2, -3); scene.add(back);
+
+      // group
+      const curtaGroup = new THREE.Group();
+      scene.add(curtaGroup);
+
+      // materials
+      const brass = new THREE.MeshStandardMaterial({ color: 0xb8842a, metalness: 0.9, roughness: 0.2 });
+      const steel = new THREE.MeshStandardMaterial({ color: 0x2a2a35, metalness: 0.8, roughness: 0.4 });
+      const chrome = new THREE.MeshStandardMaterial({ color: 0xaaaacc, metalness: 1.0, roughness: 0.1 });
+      const dark = new THREE.MeshStandardMaterial({ color: 0x1a1a24, metalness: 0.7, roughness: 0.5 });
+
+      // main body
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.8, 2.6, 32), steel);
+      body.castShadow = true; curtaGroup.add(body);
+
+      // brass bands
+      for (let i=0; i<4; i++) {
+        const band = new THREE.Mesh(new THREE.TorusGeometry(0.74, 0.02, 16, 48), brass);
+        band.rotation.x = Math.PI/2; band.position.y = -1.0 + i*0.7; curtaGroup.add(band);
+      }
+
+      // input dials (11)
+      for (let i=0; i<11; i++) {
+        const a = (i/11)*Math.PI*2;
+        const dial = new THREE.Mesh(new THREE.CylinderGeometry(0.09,0.09,0.2,8), chrome);
+        dial.position.set(Math.sin(a)*0.62, 0.6, Math.cos(a)*0.62); curtaGroup.add(dial);
+      }
+
+      // result dials (6)
+      for (let i=0; i<6; i++) {
+        const a = (i/6)*Math.PI*2;
+        const rd = new THREE.Mesh(new THREE.CylinderGeometry(0.07,0.07,0.18,8), brass);
+        rd.position.set(Math.sin(a)*0.52, 1.1, Math.cos(a)*0.52); curtaGroup.add(rd);
+      }
+
+      // crank parts
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.05,0.05,0.6,8), chrome);
+      shaft.position.y = 1.7; curtaGroup.add(shaft);
+      const crankArm = new THREE.Mesh(new THREE.BoxGeometry(0.06,0.06,0.5), brass);
+      crankArm.position.set(0, 1.9, 0.25); curtaGroup.add(crankArm);
+      const knob = new THREE.Mesh(new THREE.SphereGeometry(0.1,16), dark);
+      knob.position.set(0, 1.9, 0.55); curtaGroup.add(knob);
+      const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.18,0.18,0.07,16), brass);
+      hub.position.y = 1.9; curtaGroup.add(hub);
+
+      // bottom cap
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.82,0.82,0.12,32), brass);
+      cap.position.y = -1.36; curtaGroup.add(cap);
+
+      curtaGroup.rotation.y = 0.6; curtaGroup.rotation.x = 0.15;
+
+      // mouse rotate
+      let isDragging = false, prevX = 0;
+      canvas.addEventListener('mousedown', e => { isDragging = true; prevX = e.clientX; });
+      window.addEventListener('mouseup', () => { isDragging = false; });
+      window.addEventListener('mousemove', e => {
+        if (!isDragging) return;
+        curtaGroup.rotation.y += (e.clientX - prevX) * 0.004;
+        prevX = e.clientX;
+      });
+
+      // crank spin variable
+      let crankAngle = 0;
+      function animate() {
+        requestAnimationFrame(animate);
+        crankAngle += 0.01;
+        // animate crank (gentle turn)
+        crankArm.position.x = Math.sin(crankAngle)*0.27;
+        crankArm.position.z = Math.cos(crankAngle)*0.27;
+        knob.position.x = Math.sin(crankAngle)*0.57;
+        knob.position.z = Math.cos(crankAngle)*0.57;
+        hub.rotation.y = crankAngle;
+        renderer.render(scene, camera);
+      }
+      animate();
+
+      // ------ REALTIME GAME MECHANICS (crank challenge) ------
+      let currentValue = 0;
+      let targetValue = 42;
+      let attempts = 0;
+      let score = 0;
+      let timerSeconds = 0;
+      let timerInterval;
+      const timerEl = document.getElementById('gameTimer');
+      const targetEl = document.getElementById('targetNumber');
+      const currentValEl = document.getElementById('currentValueDisplay');
+      const meterFill = document.getElementById('crankMeterFill');
+      const attemptSpan = document.getElementById('attemptCount');
+      const scoreSpan = document.getElementById('scoreDisplay');
+      const feedback = document.getElementById('feedbackMessage');
+      const gameLog = document.getElementById('gameLog');
+
+      function updateUI() {
+        currentValEl.innerText = currentValue;
+        const percent = Math.min(100, (currentValue / targetValue)*100);
+        meterFill.style.width = percent + '%';
+        if (currentValue === targetValue) meterFill.style.background = '#e8b95a';
+        else meterFill.style.background = '#c9963a';
+      }
+      function addLogEntry(text) {
+        const entry = document.createElement('div');
+        entry.className = 'log-entry';
+        entry.innerHTML = `<span>turn</span><span>${text}</span>`;
+        gameLog.prepend(entry);
+        if (gameLog.children.length > 5) gameLog.removeChild(gameLog.lastChild);
+      }
+
+      document.getElementById('crankLeftBtn').addEventListener('click', () => {
+        if (currentValue > 0) currentValue--;
+        else currentValue = 0;
+        attempts++;
+        addLogEntry(`-1 → ${currentValue}`);
+        checkMatch();
+        updateUI();
+      });
+      document.getElementById('crankRightBtn').addEventListener('click', () => {
+        if (currentValue < 999) currentValue++;
+        attempts++;
+        addLogEntry(`+1 → ${currentValue}`);
+        checkMatch();
+        updateUI();
+      });
+      document.getElementById('resetCrankBtn').addEventListener('click', () => {
+        currentValue = 0;
+        updateUI();
+        addLogEntry('reset → 0');
+      });
+
+      function checkMatch() {
+        if (currentValue === targetValue) {
+          feedback.innerText = '✔️ MATCH! +10 pts';
+          score += 10;
+          // unlock effect: mark one random unlock (just UI fun)
+          const locked = document.querySelectorAll('.unlock-item.locked');
+          if (locked.length) {
+            locked[0].classList.remove('locked');
+          }
+          // add history message
+          const newMsg = document.createElement('div');
+          newMsg.className = 'log-entry';
+          newMsg.innerHTML = '<span style="color:var(--brass);">* archival *</span><span>herzstark note</span>';
+          gameLog.prepend(newMsg);
+        } else {
+          feedback.innerText = '';
+        }
+        attemptSpan.innerText = attempts;
+        scoreSpan.innerText = score;
+      }
+
+      // challenge cards
+      document.querySelectorAll('.challenge-card').forEach(card => {
+        card.addEventListener('click', function() {
+          document.querySelectorAll('.challenge-card').forEach(c => c.classList.remove('active'));
+          this.classList.add('active');
+          targetValue = parseInt(this.dataset.target);
+          targetEl.innerText = targetValue;
+          currentValue = 0;
+          updateUI();
+          addLogEntry(`new target: ${targetValue}`);
+        });
+      });
+
+      // timer
+      function startTimer() {
+        timerInterval = setInterval(() => {
+          timerSeconds++;
+          let mins = Math.floor(timerSeconds/60);
+          let secs = timerSeconds%60;
+          timerEl.innerText = `${mins.toString().padStart(2,'0')}:${secs.toString().padStart(2,'0')}`;
+        },1000);
+      }
+      startTimer();
+
+      // resize three
+      window.addEventListener('resize', ()=>{
+        const w = canvas.clientWidth, h = canvas.clientHeight;
+        renderer.setSize(w, h);
+        camera.aspect = w/h;
+        camera.updateProjectionMatrix();
+      });
+    })();
+  </script>
+</body>
+</html>
